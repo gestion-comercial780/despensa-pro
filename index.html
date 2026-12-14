@@ -637,6 +637,293 @@ $("mensajeLogin").textContent =
 
 document.head.appendChild(libreria);
 
+  camposNube.push("caja_turnos");
+
+const guardarAnterior = guardar;
+const renderAnterior = render;
+const importarAnterior = importar;
+
+function turnosCaja(){
+  if(!Array.isArray(d.caja_turnos)){
+    d.caja_turnos = [];
+  }
+  return d.caja_turnos;
+}
+
+function turnoActivo(){
+  return turnosCaja().find(t => !t.cierre);
+}
+
+guardar = function(){
+  turnosCaja();
+  return guardarAnterior();
+};
+
+const panelCaja = document.createElement("section");
+
+panelCaja.id = "panelCajaDiaria";
+
+document.getElementById("caja").prepend(panelCaja);
+
+function calcularArqueo(t){
+
+  const cantidad = d.movimientos.length -
+    t.movimientosIniciales;
+
+  const lista = d.movimientos
+    .slice(0, Math.max(0,cantidad))
+    .filter(m => m.medio === "Efectivo");
+
+  const ingresos = r(suma(
+    lista.filter(m => m.tipo === "ingreso"),
+    "monto"
+  ));
+
+  const egresos = r(suma(
+    lista.filter(m => m.tipo === "egreso"),
+    "monto"
+  ));
+
+  return {
+    ingresos,
+    egresos,
+    esperado:r(t.fondo + ingresos - egresos)
+  };
+}
+
+function abrirCaja(e){
+
+  e.preventDefault();
+
+  if(turnoActivo() || guardando || pendienteNube)return;
+
+  const fondo = Number(
+    document.getElementById("fondoCaja").value
+  );
+
+  if(!Number.isFinite(fondo) || fondo < 0){
+    return alert("Importe incorrecto");
+  }
+
+  turnosCaja().unshift({
+    apertura:fecha(),
+    cierre:null,
+    fondo:r(fondo),
+    movimientosIniciales:d.movimientos.length
+  });
+
+  guardar();
+}
+
+function cerrarCaja(e){
+
+  e.preventDefault();
+
+  if(guardando || pendienteNube)return;
+
+  const t = turnoActivo();
+
+  if(!t)return;
+
+  if(d.movimientos.length < t.movimientosIniciales){
+    return alert("Revisar historial de movimientos");
+  }
+
+  const contado = Number(
+    document.getElementById("contadoCaja").value
+  );
+
+  if(!Number.isFinite(contado) || contado < 0){
+    return alert("Importe incorrecto");
+  }
+
+  const a = calcularArqueo(t);
+
+  const diferencia = r(contado - a.esperado);
+
+  if(!confirm(
+    "Confirmar cierre de caja?\n"+
+    "Esperado: "+dinero(a.esperado)+"\n"+
+    "Contado: "+dinero(contado)+"\n"+
+    "Diferencia: "+dinero(diferencia)
+  ))return;
+
+  Object.assign(t,a,{
+    cierre:fecha(),
+    contado:r(contado),
+    diferencia
+  });
+
+  guardar();
+}
+
+function diferenciaCaja(){
+
+  const t = turnoActivo();
+
+  if(!t)return;
+
+  const a = calcularArqueo(t);
+
+  const contado = document
+    .getElementById("contadoCaja").value;
+
+  document.getElementById("resultadoArqueo")
+    .textContent = contado === ""
+    ? "Pendiente de conteo"
+    : dinero(r(Number(contado)-a.esperado));
+}
+
+function renderCajaDiaria(){
+
+  const t = turnoActivo();
+
+  let contenido = "<h2>CAJA DIARIA</h2>";
+
+  if(!t){
+
+    contenido += `
+    <p class="rojo">CAJA CERRADA</p>
+
+    <form onsubmit="abrirCaja(event)">
+
+    <label>Fondo inicial en efectivo</label>
+
+    <input id="fondoCaja"
+    type="number" min="0" step="0.01"
+    placeholder="Importe inicial" required>
+
+    <button>ABRIR CAJA</button>
+
+    </form>
+    `;
+
+  }else{
+
+    const a = calcularArqueo(t);
+
+    contenido += `
+    <p class="verde">CAJA ABIERTA</p>
+
+    <small>Apertura:
+    ${new Date(t.apertura).toLocaleString("es-AR")}
+    </small>
+
+    <p>Fondo inicial: ${dinero(t.fondo)}</p>
+
+    <p class="verde">
+    Ingresos: ${dinero(a.ingresos)}
+    </p>
+
+    <p class="rojo">
+    Egresos: ${dinero(a.egresos)}
+    </p>
+
+    <h3>Efectivo esperado</h3>
+
+    <strong class="verde">
+    ${dinero(a.esperado)}
+    </strong>
+
+    <hr>
+
+    <form onsubmit="cerrarCaja(event)">
+
+    <label>Efectivo contado</label>
+
+    <input id="contadoCaja"
+    type="number" min="0" step="0.01"
+    placeholder="Dinero real en caja"
+    oninput="diferenciaCaja()" required>
+
+    <p>Diferencia de caja:</p>
+
+    <strong id="resultadoArqueo">
+    Pendiente de conteo
+    </strong>
+
+    <br>
+
+    <button style="background:#ef4444;color:white">
+    CERRAR CAJA
+    </button>
+
+    </form>
+    `;
+  }
+
+  contenido += "<hr><h2>Historial de cierres</h2>";
+
+  contenido += turnosCaja()
+  .filter(x => x.cierre)
+  .map(x => `
+  <div class="item">
+
+  <b>${new Date(x.cierre).toLocaleString("es-AR")}</b>
+
+  <p>Fondo inicial: ${dinero(x.fondo)}</p>
+
+  <p>Ingresos: ${dinero(x.ingresos)}</p>
+
+  <p>Egresos: ${dinero(x.egresos)}</p>
+
+  <p>Esperado: ${dinero(x.esperado)}</p>
+
+  <p>Contado: ${dinero(x.contado)}</p>
+
+  <strong class="${x.diferencia===0?"verde":"amarillo"}">
+
+  ${x.diferencia===0?"Caja correcta":
+    x.diferencia<0?"Faltante":"Sobrante"}:
+
+  ${dinero(x.diferencia)}
+
+  </strong>
+
+  </div>
+  `).join("") || "<p>Sin cierres registrados.</p>";
+
+  panelCaja.innerHTML = contenido;
+}
+
+render = function(){
+
+  renderAnterior();
+
+  renderCajaDiaria();
+
+};
+
+importar = async function(e){
+
+  if(turnoActivo()){
+    alert("Cerra la caja antes de recuperar un respaldo");
+    e.target.value = "";
+    return;
+  }
+
+  const archivo = e.target.files[0];
+
+  if(!archivo)return;
+
+  try{
+    const copia = JSON.parse(await archivo.text());
+
+    if(turnosCaja().length &&
+       !Array.isArray(copia.caja_turnos)){
+      alert("El respaldo antiguo no incluye el historial de caja");
+      e.target.value = "";
+      return;
+    }
+  }catch{
+    alert("Respaldo incorrecto");
+    e.target.value = "";
+    return;
+  }
+
+  return importarAnterior(e);
+};
+
 </script>
 </body>
 </html>
