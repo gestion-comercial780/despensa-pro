@@ -924,6 +924,493 @@ importar = async function(e){
   return importarAnterior(e);
 };
 
+  camposNube.push("clientes");
+
+const guardarSinClientes = guardar;
+const renderSinClientes = render;
+const crearDeudaAnterior = crearDeuda;
+const importarSinClientes = importar;
+
+function clientesLista(){
+  if(!Array.isArray(d.clientes))d.clientes=[];
+  return d.clientes;
+}
+
+guardar=function(){
+  clientesLista();
+  return guardarSinClientes();
+};
+
+const normalizarCliente=s=>String(s||"").trim().toLowerCase();
+
+function buscarCliente(nombre){
+  return clientesLista().find(c=>
+    normalizarCliente(c.nombre)===normalizarCliente(nombre));
+}
+
+function saldoCliente(c){
+  return r(suma(d.deudas.filter(a=>
+    a.cliente_id===c.id),"pendiente"));
+}
+
+let clienteEditando=null;
+let fichaSeleccionada=null;
+let vencimientoNuevo="";
+
+const panelClientes=document.createElement("section");
+
+$("fiados").prepend(panelClientes);
+
+panelClientes.innerHTML=`
+<h2>CLIENTES</h2>
+
+<form id="formCliente">
+<input id="cliNombre" placeholder="Nombre y apellido" required>
+<input id="cliTelefono" placeholder="WhatsApp con codigo internacional">
+<input id="cliDomicilio" placeholder="Domicilio">
+
+<label>Limite de credito (0 = sin limite)</label>
+<input id="cliLimite" type="number" min="0" step="0.01" value="0" required>
+
+<button id="guardarCliente">Guardar cliente</button>
+</form>
+
+<hr>
+
+<input id="buscarClienteTexto" placeholder="Buscar cliente..." oninput="renderClientes()">
+
+<div id="listadoClientes"></div>
+<div id="fichaCliente"></div>
+`;
+
+function seleccionarCliente(id,obligatorio){
+
+  const anterior=$(id);
+  const nuevoSelect=document.createElement("select");
+
+  nuevoSelect.id=id;
+  nuevoSelect.required=obligatorio;
+
+  anterior.replaceWith(nuevoSelect);
+}
+
+seleccionarCliente("cliente",false);
+seleccionarCliente("deudor",true);
+
+$("telefono").hidden=true;
+
+$("fd").insertBefore(
+  Object.assign(document.createElement("label"),{
+    textContent:"Vencimiento opcional"
+  }),
+  $("fd").querySelector("button")
+);
+
+const vencimiento=document.createElement("input");
+vencimiento.type="date";
+vencimiento.id="venceCliente";
+
+$("fd").insertBefore(
+  vencimiento,$("fd").querySelector("button")
+);
+
+$("formCliente").onsubmit=function(e){
+
+  e.preventDefault();
+
+  if(guardando||pendienteNube)return;
+
+  const nombre=v("cliNombre");
+
+  if(!nombre)return alert("Ingresa un nombre");
+
+  const repetido=buscarCliente(nombre);
+
+  if(repetido&&repetido.id!==clienteEditando){
+    return alert("El cliente ya existe");
+  }
+
+  const registro={
+    nombre,
+    telefono:v("cliTelefono"),
+    domicilio:v("cliDomicilio"),
+    limite:r(n("cliLimite"))
+  };
+
+  if(clienteEditando){
+
+    const c=clientesLista().find(x=>x.id===clienteEditando);
+
+    if(c)Object.assign(c,registro);
+
+  }else{
+
+    clientesLista().push({
+      id:Date.now().toString(36)+Math.random().toString(36).slice(2),
+      fecha:fecha(),
+      ...registro
+    });
+
+  }
+
+  clienteEditando=null;
+  $("guardarCliente").textContent="Guardar cliente";
+  e.target.reset();
+  guardar();
+
+};
+
+function editarCliente(i){
+
+  const c=clientesLista()[i];
+
+  if(!c)return;
+
+  clienteEditando=c.id;
+
+  $("cliNombre").value=c.nombre;
+  $("cliTelefono").value=c.telefono;
+  $("cliDomicilio").value=c.domicilio;
+  $("cliLimite").value=c.limite;
+
+  $("guardarCliente").textContent="Actualizar cliente";
+
+  $("formCliente").scrollIntoView({
+    behavior:"smooth"
+  });
+
+}
+
+$("fv").addEventListener("submit",function(e){
+
+  vencimientoNuevo="";
+
+  if(v("pagoVenta")!=="Fiado")return;
+
+  const c=buscarCliente(v("cliente"));
+  const p=d.productos[Number(v("producto"))];
+
+  let mensaje="";
+
+  if(!c){
+    mensaje="Selecciona un cliente registrado";
+  }else if(p&&c.limite>0&&
+    r(saldoCliente(c)+p.precio*n("cantidad"))>c.limite){
+
+    mensaje="El cliente supera su limite de credito";
+
+  }
+
+  if(mensaje){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    alert(mensaje);
+  }
+
+},true);
+
+$("fd").addEventListener("submit",function(e){
+
+  vencimientoNuevo=v("venceCliente");
+
+  if(!buscarCliente(v("deudor"))){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    alert("Registra primero al cliente");
+  }
+
+},true);
+
+crearDeuda=function(tipo,nombre,concepto,monto,telefono=""){
+
+  const c=tipo==="cliente"?buscarCliente(nombre):null;
+
+  crearDeudaAnterior(
+    tipo,nombre,concepto,monto,
+    c?c.telefono:telefono
+  );
+
+  const a=d.deudas[d.deudas.length-1];
+
+  if(c){
+
+    a.cliente_id=c.id;
+    a.vencimiento=vencimientoNuevo;
+    a.pagos=[];
+
+  }
+
+  vencimientoNuevo="";
+
+};
+
+cobrar=function(i){
+
+  const a=d.deudas[i];
+
+  if(!a||a.pendiente<=0||guardando||pendienteNube)return;
+
+  const entrada=prompt(
+    "Importe del pago",a.pendiente
+  );
+
+  if(entrada===null)return;
+
+  const monto=r(Number(entrada.replace(",",".")));
+
+  if(!Number.isFinite(monto)||monto<=0||monto>a.pendiente){
+    return alert("Importe incorrecto");
+  }
+
+  const medios=[
+    "Efectivo","Transferencia","Mercado Pago","Tarjeta"
+  ];
+
+  const medio=medios[Number(prompt(
+    "1 Efectivo\n2 Transferencia\n3 Mercado Pago\n4 Tarjeta","1"
+  ))-1];
+
+  if(!medio)return;
+
+  a.pendiente=r(a.pendiente-monto);
+
+  if(!Array.isArray(a.pagos))a.pagos=[];
+
+  a.pagos.push({
+    fecha:fecha(),
+    monto,
+    medio
+  });
+
+  mov(
+    a.tipo==="cliente"?"ingreso":"egreso",
+    "Pago: "+a.nombre,
+    monto,
+    medio
+  );
+
+  guardar();
+
+};
+
+function verCliente(i){
+
+  const c=clientesLista()[i];
+
+  if(!c)return;
+
+  fichaSeleccionada=c.id;
+  renderClientes();
+
+  $("fichaCliente").scrollIntoView({
+    behavior:"smooth"
+  });
+
+}
+
+function vincularDeuda(i){
+
+  const a=d.deudas[i];
+  const c=clientesLista().find(x=>x.id===fichaSeleccionada);
+
+  if(!c||!a||a.tipo!=="cliente"||a.cliente_id)return;
+
+  if(guardando||pendienteNube)return;
+
+  if(!confirm("Vincular esta deuda a "+c.nombre+"?"))return;
+
+  a.cliente_id=c.id;
+
+  guardar();
+
+}
+
+function whatsappCliente(i){
+
+  const c=clientesLista()[i];
+
+  if(!c)return;
+
+  const mensaje="Hola "+c.nombre+
+    ", te recordamos que tenes un saldo pendiente de "+
+    dinero(saldoCliente(c))+
+    " en la despensa. Muchas gracias.";
+
+  const telefono=String(c.telefono||"").replace(/\D/g,"");
+
+  const destino=/^\+\d{8,15}$/.test(
+    String(c.telefono||"").replace(/[\s()-]/g,"")
+  )?telefono:"";
+
+  window.open(
+    "https://wa.me/"+destino+"?text="+encodeURIComponent(mensaje),
+    "_blank","noopener,noreferrer"
+  );
+
+}
+
+function renderClientes(){
+
+  const lista=clientesLista();
+
+  ["cliente","deudor"].forEach(id=>{
+
+    const seleccionado=$(id).value;
+
+    $(id).innerHTML='<option value="">Seleccionar cliente</option>'+
+      lista.map(c=>
+        `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`
+      ).join("");
+
+    $(id).value=seleccionado;
+
+  });
+
+  const busqueda=normalizarCliente(v("buscarClienteTexto"));
+
+  $("listadoClientes").innerHTML=lista.map((c,i)=>{
+
+    if(!normalizarCliente(c.nombre).includes(busqueda))return "";
+
+    return `
+    <div class="item">
+
+    <h3>${esc(c.nombre)}</h3>
+
+    <p>${esc(c.telefono)}</p>
+
+    Saldo pendiente:
+
+    <strong class="${saldoCliente(c)>0?"rojo":"verde"}">
+    ${dinero(saldoCliente(c))}
+    </strong>
+
+    <button onclick="verCliente(${i})">Ver cuenta</button>
+
+    <button onclick="editarCliente(${i})">Editar</button>
+
+    </div>`;
+
+  }).join("")||"<p>Sin clientes encontrados.</p>";
+
+  const c=lista.find(x=>x.id===fichaSeleccionada);
+
+  if(!c){
+    $("fichaCliente").innerHTML="";
+    return;
+  }
+
+  const indice=lista.indexOf(c);
+
+  const deudas=d.deudas.map((a,i)=>{
+
+    if(a.cliente_id!==c.id)return "";
+
+    return `
+    <div class="item">
+
+    <b>${esc(a.concepto)}</b>
+
+    <p>Fecha: ${dia(a.fecha)}</p>
+
+    <p>Vencimiento: ${esc(a.vencimiento||"Sin fecha")}</p>
+
+    <p>Deuda original: ${dinero(a.monto)}</p>
+
+    <p>Pendiente: ${dinero(a.pendiente)}</p>
+
+    ${(a.pagos||[]).map(p=>
+      `<p class="verde">Pago: ${dinero(p.monto)}
+      - ${dia(p.fecha)} - ${esc(p.medio)}</p>`
+    ).join("")}
+
+    ${a.pendiente>0?
+      `<button onclick="cobrar(${i})">Registrar pago</button>`:
+      '<p class="verde">Pagado</p>'}
+
+    </div>`;
+
+  }).join("");
+
+  const anteriores=d.deudas.map((a,i)=>{
+
+    if(a.tipo!=="cliente"||a.cliente_id)return "";
+
+    return `<div class="item">
+    ${esc(a.nombre)} - ${esc(a.concepto)}
+    <p>${dinero(a.pendiente)}</p>
+    <button onclick="vincularDeuda(${i})">Vincular a este cliente</button>
+    </div>`;
+
+  }).join("");
+
+  $("fichaCliente").innerHTML=`
+
+  <hr>
+
+  <h2>CUENTA DEL CLIENTE</h2>
+
+  <h3>${esc(c.nombre)}</h3>
+
+  <p>Telefono: ${esc(c.telefono)}</p>
+
+  <p>Domicilio: ${esc(c.domicilio)}</p>
+
+  <p>Limite: ${c.limite>0?dinero(c.limite):"Sin limite"}</p>
+
+  <strong class="rojo">${dinero(saldoCliente(c))}</strong>
+
+  <br>
+
+  ${saldoCliente(c)>0?
+    `<button onclick="whatsappCliente(${indice})">
+    Recordatorio por WhatsApp
+    </button>`:""}
+
+  <h3>Historial de fiados y pagos</h3>
+
+  ${deudas||"<p>Sin deudas vinculadas</p>"}
+
+  ${anteriores?
+    "<h3>Deudas anteriores sin vincular</h3>"+anteriores:""}
+
+  `;
+
+}
+
+render=function(){
+
+  renderSinClientes();
+  renderClientes();
+
+};
+
+importar=async function(e){
+
+  const archivo=e.target.files[0];
+
+  if(!archivo)return;
+
+  try{
+
+    const copia=JSON.parse(await archivo.text());
+
+    if(clientesLista().length&&!Array.isArray(copia.clientes)){
+      alert("Este respaldo no incluye los clientes");
+      e.target.value="";
+      return;
+    }
+
+  }catch{
+    alert("Respaldo incorrecto");
+    e.target.value="";
+    return;
+  }
+
+  return importarSinClientes(e);
+
+};
+
 </script>
 </body>
 </html>
