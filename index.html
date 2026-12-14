@@ -1,1 +1,383 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Despensa PRO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0f172a;color:white;font-family:Arial,sans-serif}
+header{padding:22px;background:#1e293b}
+h1{color:#4ade80;margin:0}
+nav{display:flex;flex-wrap:wrap;gap:8px;padding:12px}
+button,input,select{padding:12px;border-radius:8px;font-size:15px}
+button{background:#22c55e;color:#052e16;border:0;font-weight:bold;cursor:pointer}
+nav button{background:#334155;color:white}
+main{padding:15px;max-width:1100px;margin:auto}
+section{background:#1e293b;padding:18px;border-radius:12px;margin-bottom:15px}
+input,select{width:100%;background:#0f172a;color:white;border:1px solid #475569;margin:6px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.card{background:#1e293b;padding:15px;border-radius:12px}
+strong{display:block;font-size:23px;margin-top:10px}
+.verde{color:#4ade80}
+.rojo{color:#f87171}
+.amarillo{color:#fbbf24}
+.item{border-bottom:1px solid #475569;padding:12px 0;overflow-wrap:anywhere}
+small{color:#94a3b8}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
 
+<header>
+<h1>DESPENSA PRO</h1>
+<p>Sistema de gestion comercial</p>
+</header>
+
+<nav>
+<button onclick="abrir('inicio')">Inicio</button>
+<button onclick="abrir('caja')">Caja</button>
+<button onclick="abrir('productos')">Stock</button>
+<button onclick="abrir('ventas')">Ventas</button>
+<button onclick="abrir('fiados')">Fiados</button>
+<button onclick="abrir('proveedores')">Proveedores</button>
+<button onclick="abrir('historial')">Historial</button>
+<button onclick="abrir('ajustes')">Ajustes</button>
+</nav>
+
+<main>
+
+<div id="inicio" class="pagina">
+<h2>Resumen del negocio</h2>
+<div class="grid">
+<div class="card">Ingresos de hoy
+<strong class="verde" id="ingresos">$0</strong></div>
+<div class="card">Egresos de hoy
+<strong class="rojo" id="egresos">$0</strong></div>
+<div class="card">Saldo registrado
+<strong id="saldo">$0</strong></div>
+<div class="card">Por cobrar
+<strong class="amarillo" id="cobrar">$0</strong></div>
+<div class="card">Por pagar
+<strong class="rojo" id="pagar">$0</strong></div>
+<div class="card">Ganancia bruta de hoy
+<strong class="verde" id="ganancia">$0</strong></div>
+</div>
+<h2>Alertas de stock</h2>
+<section id="alertas"></section>
+</div>
+
+<div id="caja" class="pagina" hidden>
+<section>
+<h2>Movimiento de caja</h2>
+<form id="fc">
+<select id="tipo">
+<option value="ingreso">Entrada de dinero</option>
+<option value="egreso">Salida de dinero</option>
+</select>
+<input id="concepto" placeholder="Concepto" required>
+<input id="monto" type="number" min="0.01" step="0.01" placeholder="Importe" required>
+<select id="medio">
+<option>Efectivo</option>
+<option>Transferencia</option>
+<option>Mercado Pago</option>
+<option>Tarjeta</option>
+</select>
+<button>Guardar movimiento</button>
+</form>
+</section>
+<section id="saldos"></section>
+</div>
+
+<div id="productos" class="pagina" hidden>
+<section>
+<h2>Nuevo producto</h2>
+<form id="fp">
+<input id="nombre" placeholder="Nombre del producto" required>
+<input id="codigo" placeholder="Codigo de barras">
+<label>Precio de costo</label>
+<input id="costo" type="number" min="0" step="0.01" required>
+<label>Precio de venta</label>
+<input id="precio" type="number" min="0.01" step="0.01" required>
+<label>Stock disponible</label>
+<input id="stock" type="number" min="0" step="0.001" required>
+<button>Guardar producto</button>
+</form>
+</section>
+<section>
+<h2>Inventario</h2>
+<input id="buscar" placeholder="Buscar producto" oninput="render()">
+<div id="inventario"></div>
+</section>
+</div>
+
+<div id="ventas" class="pagina" hidden>
+<section>
+<h2>Nueva venta</h2>
+<form id="fv">
+<label>Producto</label>
+<select id="producto" required></select>
+<label>Cantidad</label>
+<input id="cantidad" type="number" min="0.001" step="0.001" value="1" required>
+<select id="pagoVenta">
+<option>Efectivo</option>
+<option>Transferencia</option>
+<option>Mercado Pago</option>
+<option>Tarjeta</option>
+<option>Fiado</option>
+</select>
+<input id="cliente" placeholder="Cliente si compra fiado">
+<button>Registrar venta</button>
+</form>
+</section>
+</div>
+
+<div id="fiados" class="pagina" hidden>
+<section>
+<h2>Registrar deuda</h2>
+<form id="fd">
+<input id="deudor" placeholder="Nombre del cliente" required>
+<input id="telefono" placeholder="Telefono">
+<input id="detalle" placeholder="Concepto" required>
+<input id="deuda" type="number" min="0.01" step="0.01" placeholder="Importe" required>
+<button>Guardar deuda</button>
+</form>
+</section>
+<section>
+<h2>Clientes que deben</h2>
+<div id="listaFiados"></div>
+</section>
+</div>
+
+<div id="proveedores" class="pagina" hidden>
+<section>
+<h2>Compra de mercaderia</h2>
+<form id="fcompra">
+<input id="proveedor" placeholder="Proveedor" required>
+<select id="productoCompra" required></select>
+<label>Cantidad</label>
+<input id="cantidadCompra" type="number" min="0.001" step="0.001" required>
+<label>Costo por unidad</label>
+<input id="costoCompra" type="number" min="0.01" step="0.01" required>
+<select id="pagoCompra">
+<option>Efectivo</option>
+<option>Transferencia</option>
+<option>Mercado Pago</option>
+<option>Tarjeta</option>
+<option>Pendiente</option>
+</select>
+<button>Registrar compra</button>
+</form>
+</section>
+<section>
+<h2>Deudas con proveedores</h2>
+<div id="listaProveedores"></div>
+</section>
+</div>
+
+<div id="historial" class="pagina" hidden>
+<section>
+<h2>Movimientos registrados</h2>
+<div id="movimientos"></div>
+</section>
+</div>
+
+<div id="ajustes" class="pagina" hidden>
+<section>
+<h2>Copias de seguridad</h2>
+<button onclick="exportar()">Descargar respaldo</button>
+<p>Recuperar respaldo:</p>
+<input type="file" accept=".json" onchange="importar(event)">
+<p>Los datos se guardan en este navegador.</p>
+</section>
+</div>
+
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const v=id=>$(id).value.trim();
+const n=id=>Number(v(id));
+const clave="despensa_pro_v1";
+const nuevo=()=>({productos:[],movimientos:[],deudas:[],ventas:[],compras:[]});
+let d;
+try{d=JSON.parse(localStorage.getItem(clave))||nuevo()}
+catch{d=nuevo()}
+
+const fecha=()=>new Date().toISOString();
+const dia=f=>new Date(f).toLocaleDateString("es-AR");
+const dinero=x=>Number(x).toLocaleString("es-AR",{style:"currency",currency:"ARS"});
+const r=x=>Math.round(x*100)/100;
+const suma=(a,k)=>a.reduce((t,x)=>t+Number(x[k]||0),0);
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+
+function guardar(){
+try{localStorage.setItem(clave,JSON.stringify(d))}
+catch{alert("No se pudo guardar. Descarga un respaldo.")}
+render();
+}
+
+function abrir(id){
+document.querySelectorAll(".pagina").forEach(x=>x.hidden=x.id!==id);
+render();
+}
+
+function mov(tipo,concepto,monto,medio){
+d.movimientos.unshift({tipo,concepto,monto:r(monto),medio,fecha:fecha()});
+}
+
+function crearDeuda(tipo,nombre,concepto,monto,telefono=""){
+d.deudas.push({tipo,nombre,concepto,monto:r(monto),pendiente:r(monto),telefono,fecha:fecha()});
+}
+
+$("fc").onsubmit=e=>{
+e.preventDefault();
+mov(v("tipo"),v("concepto"),n("monto"),v("medio"));
+e.target.reset();guardar();
+};
+
+$("fp").onsubmit=e=>{
+e.preventDefault();
+d.productos.push({
+id:Date.now().toString()+Math.random(),
+nombre:v("nombre"),codigo:v("codigo"),
+costo:n("costo"),precio:n("precio"),
+stock:n("stock")
+});
+e.target.reset();guardar();
+};
+
+$("fv").onsubmit=e=>{
+e.preventDefault();
+let p=d.productos[Number(v("producto"))];
+let c=n("cantidad"),m=v("pagoVenta");
+if(!p||c<=0||c>p.stock)return alert("Stock insuficiente");
+if(m==="Fiado"&&!v("cliente"))return alert("Ingresa el cliente");
+let total=r(p.precio*c);
+p.stock=Math.round((p.stock-c)*1000)/1000;
+d.ventas.unshift({fecha:fecha(),producto:p.nombre,cantidad:c,total,ganancia:r(total-p.costo*c)});
+if(m==="Fiado")crearDeuda("cliente",v("cliente"),p.nombre,total);
+else mov("ingreso","Venta: "+p.nombre,total,m);
+e.target.reset();guardar();alert("Venta registrada");
+};
+
+$("fd").onsubmit=e=>{
+e.preventDefault();
+crearDeuda("cliente",v("deudor"),v("detalle"),n("deuda"),v("telefono"));
+e.target.reset();guardar();
+};
+
+$("fcompra").onsubmit=e=>{
+e.preventDefault();
+let p=d.productos[Number(v("productoCompra"))];
+if(!p)return alert("Registra primero el producto");
+let c=n("cantidadCompra"),costo=n("costoCompra"),total=r(c*costo);
+let m=v("pagoCompra");
+p.costo=r((p.stock*p.costo+c*costo)/(p.stock+c));
+p.stock=Math.round((p.stock+c)*1000)/1000;
+d.compras.unshift({fecha:fecha(),proveedor:v("proveedor"),producto:p.nombre,total});
+if(m==="Pendiente")crearDeuda("proveedor",v("proveedor"),p.nombre,total);
+else mov("egreso","Compra a "+v("proveedor"),total,m);
+e.target.reset();guardar();
+};
+
+function cobrar(i){
+let a=d.deudas[i];
+let entrada=prompt("Importe del pago",a.pendiente);
+if(entrada===null)return;
+let x=r(Number(entrada.replace(",",".")));
+if(!Number.isFinite(x)||x<=0||x>a.pendiente)return alert("Importe incorrecto");
+let medios=["Efectivo","Transferencia","Mercado Pago","Tarjeta"];
+let medio=medios[Number(prompt("1 Efectivo\n2 Transferencia\n3 Mercado Pago\n4 Tarjeta","1"))-1];
+if(!medio)return;
+a.pendiente=r(a.pendiente-x);
+mov(a.tipo==="cliente"?"ingreso":"egreso","Pago: "+a.nombre,x,medio);
+guardar();
+}
+
+function editar(i){
+let p=d.productos[i];
+let a=prompt("Nuevo precio de venta",p.precio);
+if(a===null)return;
+let x=Number(a.replace(",","."));
+if(!Number.isFinite(x)||x<=0)return alert("Precio incorrecto");
+p.precio=r(x);guardar();
+}
+
+function listaDeudas(tipo){
+return d.deudas.map((a,i)=>a.tipo!==tipo?"":`
+<div class="item">
+<b>${esc(a.nombre)}</b><br>
+${esc(a.concepto)}<br>
+<small>${esc(a.telefono)}</small>
+<strong>${dinero(a.pendiente)}</strong>
+${a.pendiente>0?`<button onclick="cobrar(${i})">Registrar pago</button>`:"Pagado"}
+</div>`).join("")||"Sin registros";
+}
+
+function render(){
+let hoy=d.movimientos.filter(x=>dia(x.fecha)===dia(fecha()));
+let ing=a=>suma(a.filter(x=>x.tipo==="ingreso"),"monto");
+let egr=a=>suma(a.filter(x=>x.tipo==="egreso"),"monto");
+$("ingresos").textContent=dinero(ing(hoy));
+$("egresos").textContent=dinero(egr(hoy));
+$("saldo").textContent=dinero(ing(d.movimientos)-egr(d.movimientos));
+$("cobrar").textContent=dinero(suma(d.deudas.filter(x=>x.tipo==="cliente"),"pendiente"));
+$("pagar").textContent=dinero(suma(d.deudas.filter(x=>x.tipo==="proveedor"),"pendiente"));
+$("ganancia").textContent=dinero(suma(d.ventas.filter(x=>dia(x.fecha)===dia(fecha())),"ganancia"));
+
+$("alertas").innerHTML=d.productos.filter(p=>p.stock<=5).map(p=>`<p class="amarillo">${esc(p.nombre)}: quedan ${p.stock}</p>`).join("")||"Sin alertas";
+
+$("inventario").innerHTML=d.productos.map((p,i)=>(p.nombre+" "+p.codigo).toLowerCase().includes(v("buscar").toLowerCase())?`
+<div class="item">
+<b>${esc(p.nombre)}</b><br>
+Costo: ${dinero(p.costo)}<br>
+Venta: ${dinero(p.precio)}<br>
+Stock: ${p.stock}<br>
+<button onclick="editar(${i})">Editar precio</button>
+</div>`:"").join("")||"Sin productos";
+
+let opciones=d.productos.map((p,i)=>`<option value="${i}">${esc(p.nombre)} - ${dinero(p.precio)}</option>`).join("");
+$("producto").innerHTML=opciones;
+$("productoCompra").innerHTML=opciones;
+
+$("listaFiados").innerHTML=listaDeudas("cliente");
+$("listaProveedores").innerHTML=listaDeudas("proveedor");
+
+$("saldos").innerHTML="<h2>Saldo por medio de pago</h2>"+["Efectivo","Transferencia","Mercado Pago","Tarjeta"].map(m=>{
+let a=d.movimientos.filter(x=>x.medio===m);
+return `<p>${m}: ${dinero(ing(a)-egr(a))}</p>`;
+}).join("");
+
+$("movimientos").innerHTML=d.movimientos.map(m=>`
+<div class="item">
+<small>${dia(m.fecha)} - ${esc(m.medio)}</small><br>
+${esc(m.concepto)}
+<strong class="${m.tipo==="ingreso"?"verde":"rojo"}">${m.tipo==="ingreso"?"+":"-"}${dinero(m.monto)}</strong>
+</div>`).join("")||"Sin movimientos";
+}
+
+function exportar(){
+let a=document.createElement("a");
+let url=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:"application/json"}));
+a.href=url;
+a.download="despensa-respaldo.json";
+a.click();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+async function importar(e){
+try{
+let x=JSON.parse(await e.target.files[0].text());
+if(!Object.keys(nuevo()).every(k=>Array.isArray(x[k])))throw Error();
+if(confirm("Reemplazar los registros actuales?")){
+d=x;guardar();
+}
+}catch{alert("Archivo incorrecto")}
+e.target.value="";
+}
+
+render();
+</script>
+</body>
+  </html>
