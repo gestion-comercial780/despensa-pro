@@ -376,8 +376,267 @@ d=x;guardar();
 }catch{alert("Archivo incorrecto")}
 e.target.value="";
 }
+  d = nuevo();
+
+const zonas = document.querySelectorAll("header, nav, main");
+zonas.forEach(x => x.hidden = true);
+
+const acceso = document.createElement("section");
+acceso.style.cssText = "max-width:420px;margin:50px auto;padding:25px";
+
+acceso.innerHTML = `
+<h1>DESPENSA PRO</h1>
+<p>Administracion privada del negocio</p>
+<form id="loginForm">
+<label>Correo electronico</label>
+<input id="loginEmail" type="email"
+autocomplete="username" required>
+<label>Contraseña</label>
+<input id="loginPassword" type="password"
+autocomplete="current-password" required>
+<button id="entrar" disabled>Iniciar sesion</button>
+</form>
+<p id="mensajeLogin">Conectando...</p>
+`;
+
+document.body.prepend(acceso);
+
+const barra = document.createElement("section");
+barra.hidden = true;
+barra.style.cssText = "margin:12px;padding:12px";
+
+barra.innerHTML = `
+<p id="estadoNube">Conectado</p>
+<button id="salirNube">Cerrar sesion</button>
+<button id="respaldoNube" hidden>Descargar respaldo</button>
+`;
+
+document.body.insertBefore(barra,document.querySelector("main"));
+
+let clienteDB;
+let usuarioNube = null;
+let versionNube = null;
+let existeFila = false;
+let guardando = false;
+let pendienteNube = false;
+
+const camposNube = [
+"productos","movimientos","deudas",
+"ventas","compras"
+];
+
+function bloquearNube(estado){
+document.querySelector("main").inert = estado;
+document.querySelector("nav").inert = estado;
+$("salirNube").disabled = estado;
+}
+
+guardar = async function(){
+
+if(!usuarioNube || guardando || pendienteNube)return;
+
+guardando = true;
+pendienteNube = true;
+bloquearNube(true);
+
+$("estadoNube").textContent = "Guardando...";
+
+try{
+
+const registro = {};
+
+for(const campo of camposNube){
+registro[campo] = JSON.parse(JSON.stringify(d[campo]));
+}
+
+registro.actualizado = new Date(
+Math.max(Date.now(),(Date.parse(versionNube)||0)+1)
+).toISOString();
+
+let resultado;
+
+if(existeFila){
+
+let consulta = clienteDB
+.from("despensa_datos")
+.update(registro)
+.eq("usuario_id",usuarioNube.id);
+
+consulta = versionNube === null
+? consulta.is("actualizado",null)
+: consulta.eq("actualizado",versionNube);
+
+resultado = await consulta
+.select("actualizado")
+.maybeSingle();
+
+}else{
+
+resultado = await clienteDB
+.from("despensa_datos")
+.insert({...registro,usuario_id:usuarioNube.id})
+.select("actualizado")
+.single();
+
+}
+
+if(resultado.error)throw resultado.error;
+
+if(!resultado.data){
+throw new Error("Los datos cambiaron en otro dispositivo.");
+}
+
+versionNube = resultado.data.actualizado;
+existeFila = true;
+pendienteNube = false;
+
+$("estadoNube").textContent = "Guardado en la nube";
+bloquearNube(false);
+
+}catch(error){
+
+$("estadoNube").textContent =
+"Error al guardar. Descarga un respaldo antes de actualizar: "+error.message;
+
+$("respaldoNube").hidden = false;
+
+}finally{
+
+guardando = false;
+render();
+
+}
+
+};
+
+$("respaldoNube").onclick = exportar;
+
+$("loginForm").onsubmit = async function(e){
+
+e.preventDefault();
+$("entrar").disabled = true;
+$("mensajeLogin").textContent = "Verificando acceso...";
+
+try{
+
+const resultado = await clienteDB.auth.signInWithPassword({
+email:$("loginEmail").value.trim(),
+password:$("loginPassword").value
+});
+
+if(resultado.error)throw resultado.error;
+
+usuarioNube = resultado.data.user;
+
+const consulta = await clienteDB
+.from("despensa_datos")
+.select("*")
+.eq("usuario_id",usuarioNube.id)
+.maybeSingle();
+
+if(consulta.error)throw consulta.error;
+
+d = nuevo();
+existeFila = Boolean(consulta.data);
+versionNube = consulta.data ? consulta.data.actualizado : null;
+
+if(consulta.data){
+
+for(const campo of camposNube){
+if(Array.isArray(consulta.data[campo])){
+d[campo] = consulta.data[campo];
+}
+}
+
+}
 
 render();
+
+$("loginPassword").value = "";
+acceso.hidden = true;
+barra.hidden = false;
+
+zonas.forEach(x => x.hidden = false);
+
+$("estadoNube").textContent = "Conectado a Supabase";
+
+bloquearNube(false);
+
+}catch(error){
+
+usuarioNube = null;
+await clienteDB.auth.signOut();
+
+$("mensajeLogin").textContent =
+"No se pudo ingresar: "+error.message;
+
+}finally{
+
+$("entrar").disabled = false;
+
+}
+
+};
+
+$("salirNube").onclick = async function(){
+
+if(guardando || pendienteNube)return;
+
+bloquearNube(true);
+
+const resultado = await clienteDB.auth.signOut();
+
+if(resultado.error){
+$("estadoNube").textContent = "Error al cerrar sesion";
+bloquearNube(false);
+return;
+}
+
+location.reload();
+
+};
+
+window.addEventListener("beforeunload",e=>{
+if(pendienteNube){
+e.preventDefault();
+e.returnValue = "";
+}
+});
+
+const libreria = document.createElement("script");
+
+libreria.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+
+libreria.onload = function(){
+
+clienteDB = window.supabase.createClient(
+"https://jssyhfjufitkkjdlvijz.supabase.co",
+"sb_publishable_nfZ3zkWqf1KKdDF2ElYZaA_C_-EVtk1",
+{
+auth:{
+persistSession:false,
+autoRefreshToken:true,
+detectSessionInUrl:false
+}
+}
+);
+
+$("entrar").disabled = false;
+
+$("mensajeLogin").textContent =
+"Ingresa con tu correo y contraseña";
+
+};
+
+libreria.onerror = function(){
+
+$("mensajeLogin").textContent =
+"Error de conexion. Verifica tu internet.";
+
+};
+
+document.head.appendChild(libreria);
+
 </script>
 </body>
-  </html>
+</html>
